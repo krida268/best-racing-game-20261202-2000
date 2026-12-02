@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crescent Grand Prix — top-down arcade racing</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="game-canvas" width="1024" height="640"></canvas>
+  <p id="help-bar">
+    <strong>Crescent Grand Prix</strong> — drive with <kbd>W A S D</kbd> or arrow keys,
+    <kbd>Space</kbd> drift, <kbd>Shift</kbd> boost, <kbd>R</kbd> reset to track,
+    <kbd>P</kbd> pause, <kbd>M</kbd> mute. Mouse: click menus, or hold and point to steer.
+    Brake early for the hairpin, drift clean to charge boost, and watch the minimap.
+  </p>
+  <noscript><p id="help-bar">This racing game needs JavaScript enabled.</p></noscript>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
