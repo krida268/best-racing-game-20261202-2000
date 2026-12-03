@@ -90,6 +90,14 @@ function drawStandingsList(ctx, race) {
   });
 }
 
+function gearOf(car) {
+  const forward = forwardSpeedOf(car);
+  if (forward < -2) return 'R';
+  if (Math.abs(forward) < 4) return 'N';
+  const ratio = Math.min(1, forward / (car.topSpeed * 1.16));
+  return String(1 + Math.min(5, Math.floor(ratio * 6)));
+}
+
 function drawSpeedCluster(ctx, race) {
   const car = race.playerCar;
   const x = VIEW_WIDTH - 236;
@@ -98,6 +106,8 @@ function drawSpeedCluster(ctx, race) {
   const kmh = Math.round(Math.abs(forwardSpeedOf(car)) * 0.86);
   text(ctx, String(kmh), x + 128, y + 52, 'bold 58px Arial, sans-serif', '#ffffff', 'right');
   text(ctx, 'km/h', x + 136, y + 66, 'bold 15px Arial, sans-serif', '#9fb3c8');
+  text(ctx, gearOf(car), x + 200, y + 52, 'bold 34px Arial, sans-serif', '#ffd60a', 'center');
+  text(ctx, 'GEAR', x + 200, y + 76, 'bold 9px Arial, sans-serif', '#9fb3c8', 'center');
   const rpm = Math.max(0, Math.min(1, speedOf(car) / (car.topSpeed * 1.16)));
   ctx.fillStyle = 'rgba(255,255,255,0.15)';
   ctx.fillRect(x + 16, y + 88, 190, 10);
@@ -111,6 +121,12 @@ function drawSpeedCluster(ctx, race) {
   text(ctx, 'BOOST  [SHIFT]', x + 16, y + 112, 'bold 10px Arial, sans-serif', '#9fb3c8');
   if (car.drifting) {
     text(ctx, `DRIFT +${Math.round(car.driftScore)}`, x + 206, y + 112, 'bold 12px Arial, sans-serif', '#7df9ff', 'right');
+  } else if (car.slipstream > 0.15) {
+    text(ctx, 'SLIPSTREAM', x + 206, y + 112, 'bold 12px Arial, sans-serif', '#a5f3fc', 'right');
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    ctx.fillRect(x + 16, y + 134, 190, 6);
+    ctx.fillStyle = '#a5f3fc';
+    ctx.fillRect(x + 16, y + 134, 190 * car.slipstream, 6);
   }
 }
 
@@ -123,6 +139,23 @@ function drawLapAndPosition(ctx, race) {
   text(ctx, `BEST ${formatRaceTime(car.bestLapTime)}`, 140, 100, '12px Arial, sans-serif', '#9fb3c8');
   if (car.lastLapTime > 0) {
     text(ctx, `LAST ${formatRaceTime(car.lastLapTime)}`, 140, 64, '12px Arial, sans-serif', '#9fb3c8');
+  }
+  // Live sector delta against the best lap: the number that tells a
+  // driver whether this lap is a hero lap or a lost cause.
+  if (car.sectorDeltaT > 0 && race.phase === 'racing') {
+    const delta = car.lastSectorDelta;
+    const label = `${delta <= 0 ? '-' : '+'}${Math.abs(delta).toFixed(2)}`;
+    panel(ctx, 14, 126, 150, 34);
+    text(ctx, 'SECTOR', 26, 143, 'bold 11px Arial, sans-serif', '#9fb3c8');
+    text(ctx, label, 152, 143, 'bold 17px Arial, sans-serif', delta <= 0 ? '#2ee66b' : '#ff5964', 'right');
+  }
+  if (race.posFlashT > 0) {
+    const grow = 1 + Math.max(0, race.posFlashT - 1.2) * 0.6;
+    ctx.save();
+    ctx.translate(120, 210);
+    ctx.scale(grow, grow);
+    text(ctx, race.posFlashText, 0, 0, 'bold 40px Arial, sans-serif', race.posFlashGood ? '#2ee66b' : '#ff5964', 'center');
+    ctx.restore();
   }
 }
 
@@ -219,37 +252,65 @@ function drawMenuCar(ctx, model, cx, cy, scale) {
   ctx.fillRect(-16, 8, 9, 5);
   ctx.fillStyle = model.bodyColor;
   if (model.silhouette === 'arrow') {
+    ctx.fillStyle = model.accentColor;
+    ctx.fillRect(19, -14, 4, 28);
+    ctx.fillStyle = model.bodyColor;
     ctx.beginPath();
-    ctx.moveTo(23, 0);
-    ctx.lineTo(11, -7.5);
-    ctx.lineTo(-17, -9.5);
-    ctx.lineTo(-19, 0);
-    ctx.lineTo(-17, 9.5);
-    ctx.lineTo(11, 7.5);
+    ctx.moveTo(24, 0);
+    ctx.lineTo(13, -3.6);
+    ctx.lineTo(2, -7);
+    ctx.lineTo(-14, -8.5);
+    ctx.lineTo(-17, 0);
+    ctx.lineTo(-14, 8.5);
+    ctx.lineTo(2, 7);
+    ctx.lineTo(13, 3.6);
     ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(-21, -13.5, 5, 27);
+    ctx.fillStyle = model.accentColor;
+    ctx.fillRect(-2, -1.5, 15, 3);
+    ctx.fillRect(-9.5, -2.8, 5.5, 5.6);
+    ctx.fillStyle = '#16202b';
+    ctx.beginPath();
+    ctx.roundRect(-3, -4.5, 9.5, 9, 3.5);
     ctx.fill();
   } else if (model.silhouette === 'fins') {
     ctx.beginPath();
-    ctx.roundRect(-18, -10.5, 37, 21, 5);
+    ctx.roundRect(-18, -11, 38, 22, 3.5);
     ctx.fill();
-    ctx.fillRect(-20, -12, 6, 4);
-    ctx.fillRect(-20, 8, 6, 4);
+    ctx.fillRect(-20.5, -12, 5.5, 4.5);
+    ctx.fillRect(-20.5, 7.5, 5.5, 4.5);
+    ctx.fillStyle = model.accentColor;
+    ctx.fillRect(6, -2.5, 13, 5);
+    ctx.fillRect(-4.5, -3.2, 6.5, 6.4);
+    ctx.fillStyle = '#16202b';
+    ctx.beginPath();
+    ctx.roundRect(-8.5, -6.4, 12.5, 12.8, 3);
+    ctx.fill();
+    ctx.fillStyle = '#fff3b0';
+    for (const ly of [-6.5, -2.2, 2.2, 6.5]) {
+      ctx.beginPath();
+      ctx.arc(20.5, ly, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else {
     ctx.beginPath();
-    ctx.roundRect(-18, -10, 38, 20, 7);
+    ctx.roundRect(-18, -10, 39, 20, 8);
     ctx.fill();
-    ctx.fillRect(-20, -13, 6, 26);
+    ctx.fillStyle = '#14161a';
+    ctx.fillRect(17, -10, 4, 20);
+    ctx.fillRect(-20, -8.5, 3, 3.6);
+    ctx.fillRect(-20, 4.9, 3, 3.6);
     ctx.fillStyle = model.accentColor;
-    ctx.fillRect(-20, -13, 6, 3);
-    ctx.fillRect(-20, 10, 6, 3);
-    ctx.fillStyle = model.bodyColor;
+    ctx.fillRect(-22, -14.5, 5.5, 29);
+    ctx.fillRect(3, -2.3, 15, 4.6);
+    ctx.fillStyle = '#16202b';
+    ctx.beginPath();
+    ctx.roundRect(-7.5, -6.6, 15, 13.2, 5);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(160,220,255,0.5)';
+    ctx.fillRect(4, -5.4, 3.2, 10.8);
   }
-  ctx.fillStyle = model.accentColor;
-  ctx.fillRect(2, -2.2, 16, 4.4);
-  ctx.fillStyle = '#16202b';
-  ctx.beginPath();
-  ctx.roundRect(-6, -5.5, 13, 11, 4);
-  ctx.fill();
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
   ctx.arc(-11, 0, 4.6, 0, Math.PI * 2);
@@ -276,13 +337,13 @@ export function drawMenuScreen(ctx, menu, builtTracks, carModels, time) {
   ctx.fillStyle = '#1d5c2a';
   ctx.fillRect(0, VIEW_HEIGHT - 90, VIEW_WIDTH, 90);
   text(ctx, 'CRESCENT GRAND PRIX', VIEW_WIDTH / 2, 52, 'bold 44px Arial, sans-serif', '#ffffff', 'center');
-  text(ctx, '3 laps  ·  8 cars  ·  drift to charge boost  ·  brake early for hairpins', VIEW_WIDTH / 2, 86, '15px Arial, sans-serif', '#ffd60a', 'center');
+  text(ctx, '3 laps  ·  8 cars  ·  drift to charge boost  ·  draft the slipstream  ·  brake early for hairpins', VIEW_WIDTH / 2, 86, '15px Arial, sans-serif', '#ffd60a', 'center');
 
   const rects = { trackCards: [], carCards: [], startButton: null };
   builtTracks.forEach((track, i) => {
-    const x = 52 + i * 470;
+    const x = 32 + i * 325;
     const y = 112;
-    const w = 450;
+    const w = 309;
     const h = 196;
     rects.trackCards.push({ x, y, w, h });
     panel(ctx, x, y, w, h);
@@ -293,9 +354,9 @@ export function drawMenuScreen(ctx, menu, builtTracks, carModels, time) {
       ctx.roundRect(x, y, w, h, 10);
       ctx.stroke();
     }
-    drawTrackOutline(ctx, track, x + 26, y + 16, w - 52, 108);
-    text(ctx, track.name, x + w / 2, y + 146, 'bold 20px Arial, sans-serif', '#ffffff', 'center');
-    text(ctx, track.tagline, x + w / 2, y + 170, '13px Arial, sans-serif', '#9fb3c8', 'center');
+    drawTrackOutline(ctx, track, x + 18, y + 14, w - 36, 104);
+    text(ctx, track.name, x + w / 2, y + 144, 'bold 17px Arial, sans-serif', '#ffffff', 'center');
+    text(ctx, track.tagline, x + w / 2, y + 168, '11px Arial, sans-serif', '#9fb3c8', 'center');
   });
 
   carModels.forEach((model, i) => {
@@ -341,6 +402,16 @@ export function drawResultsScreen(ctx, race) {
   const w = 600;
   const h = 420;
   panel(ctx, x, y, w, h);
+  // A checkered band crowns the classification: the finish line,
+  // carried onto the results sheet.
+  const bandCells = 29;
+  const cellW = (w - 20) / bandCells;
+  for (let r = 0; r < 2; r++) {
+    for (let c = 0; c < bandCells; c++) {
+      ctx.fillStyle = (r + c) % 2 === 0 ? '#111111' : '#ffffff';
+      ctx.fillRect(x + 10 + c * cellW, y + 6 + r * 9, cellW, 9);
+    }
+  }
   const playerResult = race.results.find((r) => r.isPlayer);
   const headline = playerResult && playerResult.position === 1 ? 'YOU WIN THE GRAND PRIX' : 'RACE RESULTS';
   text(ctx, headline, VIEW_WIDTH / 2, y + 38, 'bold 30px Arial, sans-serif', '#ffd60a', 'center');

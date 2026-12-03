@@ -12,6 +12,14 @@ const REVERSE_TOP_SPEED = 62;
 const BOOST_ACCEL = 205;
 const BOOST_TOP_SPEED_BONUS = 1.16;
 const DRIFT_LATERAL_THRESHOLD = 52;
+// Slipstream: tuck in behind a rival on a straight and the tow builds up,
+// pulling you faster until you swing out to pass. It rewards patience
+// through the corner before the straight, not just raw top speed.
+const SLIPSTREAM_RANGE = 95;
+const SLIPSTREAM_LATERAL = 17;
+const SLIPSTREAM_ACCEL = 68;
+const SLIPSTREAM_BUILD_RATE = 1.5;
+const SLIPSTREAM_DECAY_RATE = 2.2;
 
 export function forwardSpeedOf(car) {
   return car.vx * Math.cos(car.heading) + car.vy * Math.sin(car.heading);
@@ -204,13 +212,67 @@ export function updateCarPhysics(car, controls, track, dt, effects) {
   car.lateral = after.lateral;
   car.progress = after.progress;
   car.offTrack = Math.abs(after.lateral) > track.halfWidth;
+  // Riding the red-white kerb at a corner's edge: legal, quick, and it
+  // rattles the car — the renderer shakes it and throws the odd spark.
+  const lateralAbs = Math.abs(after.lateral);
+  car.onKerb = lateralAbs > track.halfWidth - 7 && lateralAbs <= track.halfWidth + 6
+    && after.index >= 0 && track.samples[after.index].curvature > 0.0028;
   const tangentSample = track.samples[after.index];
   const travelAlongTrack = car.vx * tangentSample.tx + car.vy * tangentSample.ty;
   car.wrongWay = travelAlongTrack < -22 && speedOf(car) > 30;
 }
 
-export function resolveCarCollisions(cars, effects) {
-  for (let i = 0; i < cars.length; i++) {
+// Find the car whose wake this car is sitting in: ahead, close, roughly
+// in line, and travelling the same way. Returns null when the air is clean.
+function findSlipstreamTarget(car, cars) {
+  const fx = Math.cos(car.heading);
+  const fy = Math.sin(car.heading);
+  let best = null;
+  let bestGap = Infinity;
+  for (const other of cars) {
+    if (other === car) continue;
+    const dx = other.x - car.x;
+    const dy = other.y - car.y;
+    const ahead = dx * fx + dy * fy;
+    if (ahead < 24 || ahead > SLIPSTREAM_RANGE) continue;
+    const sideways = Math.abs(-dx * fy + dy * fx);
+    if (sideways > SLIPSTREAM_LATERAL) continue;
+    const otherForward = forwardSpeedOf(other);
+    if (otherForward < 90) continue;
+    if (ahead < bestGap) {
+      bestGap = ahead;
+      best = other;
+    }
+  }
+  return best;
+}
+
+// Runs once per step after every car's own physics: builds each car's
+// tow, applies the pull along its nose, and feeds a little boost meter
+// while the tow is strong so a patient draft sets up the pass.
+export function updateSlipstream(cars, dt) {
+  for (const car of cars) {
+    const target = car.offTrack ? null : findSlipstreamTarget(car, cars);
+    car.slipstreamTarget = target;
+    if (target) {
+      car.slipstream = Math.min(1, car.slipstream + SLIPSTREAM_BUILD_RATE * dt);
+    } else {
+      car.slipstream = Math.max(0, car.slipstream - SLIPSTREAM_DECAY_RATE * dt);
+    }
+    if (car.slipstream > 0.05 && target) {
+      const fx = Math.cos(car.heading);
+      const fy = Math.sin(car.heading);
+      const pull = SLIPSTREAM_ACCEL * car.slipstream * dt;
+      car.vx += fx * pull;
+      car.vy += fy * pull;
+      if (car.slipstream > 0.7) {
+        car.boostMeter = Math.min(1, car.boostMeter + dt * 0.05);
+      }
+    }
+  }
+}
+
+export function resolveCarCollisions(cars, effects) {  for (let i = 0; i < cars.length; i++) {
     for (let j = i + 1; j < cars.length; j++) {
       const a = cars[i];
       const b = cars[j];

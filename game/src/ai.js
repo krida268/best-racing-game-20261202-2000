@@ -105,5 +105,10 @@ export function computeAiControls(car, track, cars, playerCar, dt) {
   if (straightAhead && car.boostMeter > 0.55 && Math.abs(headingError) < 0.25) {
     controls.boost = true;
   }
+  // A full tow is a passing invitation: burn a little boost to convert
+  // the draft into an overtake before the braking zone arrives.
+  if (car.slipstream > 0.75 && car.boostMeter > 0.3 && Math.abs(headingError) < 0.35) {
+    controls.boost = true;
+  }
   return controls;
 }

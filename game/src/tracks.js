@@ -11,6 +11,7 @@ export const TRACKS = [
     name: 'Crescent Key Circuit',
     tagline: 'Technical: hairpin, chicane, long main straight',
     halfWidth: 52,
+    theme: { grass: '#2f7a38', stripe: 'rgba(255,255,255,0.055)', banner: 'CRESCENT GP' },
     points: [
       [700, 1240], [1100, 1240], [1500, 1230], [1800, 1160], [2020, 980],
       [2060, 760], [1960, 560], [1760, 430], [1560, 380], [1400, 400],
@@ -25,12 +26,26 @@ export const TRACKS = [
     name: 'Sweeper Bay Circuit',
     tagline: 'Fast and flowing: long sweepers, late braking',
     halfWidth: 58,
+    theme: { grass: '#2b7a5e', stripe: 'rgba(255,255,255,0.05)', banner: 'SWEEPER BAY' },
     points: [
       [650, 1220], [1050, 1250], [1450, 1220], [1800, 1080], [2000, 860],
       [1980, 600], [1780, 400], [1450, 300], [1220, 348], [980, 282],
       [760, 350], [480, 500], [300, 740], [300, 990], [430, 1150],
     ],
     boostFractions: [0.07, 0.47, 0.8],
+  },
+  {
+    id: 'harbour-hairpins',
+    name: 'Harbour Hairpins',
+    tagline: 'Tight and twisty: two hairpins, no room to relax',
+    halfWidth: 44,
+    theme: { grass: '#4a7a35', stripe: 'rgba(255,255,255,0.05)', banner: 'HARBOUR GP' },
+    points: [
+      [400, 1000], [800, 1030], [1200, 1000], [1450, 900], [1520, 720],
+      [1420, 560], [1250, 520], [1120, 600], [1000, 520], [880, 400],
+      [760, 300], [580, 280], [430, 360], [360, 540], [380, 760], [340, 900],
+    ],
+    boostFractions: [0.06, 0.55],
   },
 ];
 
@@ -169,6 +184,27 @@ function findSlowestSampleIndex(samples) {
   return best;
 }
 
+// The second-hardest corner, far enough around the lap from the slowest
+// that its brake boards never crowd the first set.
+function findSecondSlowestSampleIndex(samples, slowest) {
+  const n = samples.length;
+  let best = -1;
+  for (let i = 0; i < n; i++) {
+    const gap = Math.min(Math.abs(i - slowest), n - Math.abs(i - slowest));
+    if (gap < n * 0.22) continue;
+    if (best === -1 || samples[i].speedLimit < samples[best].speedLimit) best = i;
+  }
+  return best;
+}
+
+function brakeBoardsForCorner(n, cornerIndex) {
+  return [
+    { sampleIndex: (cornerIndex - 34 + n) % n, label: '150' },
+    { sampleIndex: (cornerIndex - 22 + n) % n, label: '100' },
+    { sampleIndex: (cornerIndex - 11 + n) % n, label: '50' },
+  ];
+}
+
 export function buildTrackGeometry(definition) {
   const samples = sampleSplinePoints(definition.points);
   measureTangentsAndCurvature(samples);
@@ -181,15 +217,14 @@ export function buildTrackGeometry(definition) {
   }
   const n = samples.length;
   const slowest = findSlowestSampleIndex(samples);
-  const brakeBoards = [
-    { sampleIndex: (slowest - 34 + n) % n, label: '150' },
-    { sampleIndex: (slowest - 22 + n) % n, label: '100' },
-    { sampleIndex: (slowest - 11 + n) % n, label: '50' },
-  ];
+  const secondSlowest = findSecondSlowestSampleIndex(samples, slowest);
+  const brakeBoards = brakeBoardsForCorner(n, slowest);
+  if (secondSlowest >= 0) brakeBoards.push(...brakeBoardsForCorner(n, secondSlowest));
   return {
     id: definition.id,
     name: definition.name,
     tagline: definition.tagline,
+    theme: definition.theme,
     halfWidth: definition.halfWidth,
     samples,
     length,

@@ -6,7 +6,7 @@
 
 import { TRACKS, buildTrackGeometry, trackPointAt, wrapSampleIndex } from './tracks.js';
 import { CAR_MODELS } from './cars.js';
-import { updateCarPhysics, resolveCarCollisions, resetCarToTrack, speedOf } from './physics.js';
+import { updateCarPhysics, resolveCarCollisions, resetCarToTrack, speedOf, updateSlipstream } from './physics.js';
 import { computeAiControls } from './ai.js';
 import { createRaceState, updateRaceState, buildFinalResults, computeRacePositions } from './race.js';
 import { createCamera, updateCamera, drawWorld, drawSpeedLines, worldToScreen } from './render.js';
@@ -91,6 +91,7 @@ function stepRace(dt, playerControlsOverride) {
     }
     resolveCarCollisions(race.cars, game.effects);
   }
+  updateSlipstream(race.cars, dt);
   updateRaceState(race, dt);
   ageEffects(dt);
 }
@@ -199,12 +200,15 @@ function stageCoverScene() {
   player.bestLapTime = 41.28;
   player.lastLapTime = 41.28;
   player.lapStartTime = 11.12;
-  player.boostMeter = 0.62;
-  placeCarAtSample(race, player, n - 26, -14, 268);
+  player.boostMeter = 0.85;
+  player.bestSectorTimes = [10.9, 9.8, 10.4, 10.18];
+  // The whole field funnels onto the main straight: the leader just
+  // ahead, the player tucked into the tow, the pack stacked behind.
+  placeCarAtSample(race, player, n - 22, -4, 290);
   const rivals = race.cars.filter((c) => !c.isPlayer);
   const spots = [
-    [n - 18, 16, 262], [n - 34, 4, 255], [n - 44, -18, 248],
-    [n - 58, 10, 240], [n - 72, -6, 236], [n - 88, 14, 230], [n - 104, -12, 224],
+    [n - 16, -3, 284], [n - 30, 13, 280], [n - 37, -17, 274],
+    [n - 45, 7, 268], [n - 53, -9, 262], [n - 61, 15, 256], [n - 69, -13, 250],
   ];
   rivals.forEach((car, i) => {
     car.lap = 1;
@@ -212,8 +216,11 @@ function stageCoverScene() {
     placeCarAtSample(race, car, spots[i][0], spots[i][1], spots[i][2]);
   });
   computeRacePositions(race);
-  runStagedSimulation(1.15, 'ai'); // field races across the line together
-  runStagedSimulation(0.42, { throttle: 1, brake: 0, steer: 0.42, handbrake: true, boost: false });
+  runStagedSimulation(0.5, 'ai'); // the field races the final corner cleanly
+  runStagedSimulation(0.38, { throttle: 1, brake: 0, steer: 0, handbrake: false, boost: true });
+  game.camera.viewHeight = 700; // a touch wider, so the circuit reads whole
+  player.lastSectorDelta = -0.42;
+  player.sectorDeltaT = 2.4;
 }
 
 function stageStartScene() {
@@ -226,7 +233,7 @@ function stageStartScene() {
   const focus = trackPointAt(race.track, race.track.samples.length - 21, 0);
   game.camera.x = focus.x;
   game.camera.y = focus.y;
-  game.camera.viewHeight = 665;
+  game.camera.viewHeight = 705;
 }
 
 function stageCornerScene() {
@@ -257,11 +264,14 @@ function stageCornerScene() {
   computeRacePositions(race);
   runStagedSimulation(0.25, 'ai'); // settle into the braking zone first
   runStagedSimulation(0.58, { throttle: 0.9, brake: 0, steer: 0.58, handbrake: true, boost: false });
+  player.bestSectorTimes = [11.2, 9.6, 10.9, 10.35];
+  player.lastSectorDelta = -0.27;
+  player.sectorDeltaT = 2.4;
 }
 
 function stageFinishScene() {
-  game.menu.trackIndex = 1;
-  game.menu.carIndex = 0;
+  game.menu.trackIndex = 2;
+  game.menu.carIndex = 1;
   startRace();
   const race = game.race;
   race.phase = 'racing';
